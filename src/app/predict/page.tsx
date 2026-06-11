@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/session";
 import { getTeams, getRankings } from "@/lib/db";
 import { RankForm } from "@/components/RankForm";
+import { isLocked, lockLabel } from "@/lib/lock";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +71,11 @@ export default async function PredictPage() {
             Tap the teams in the order you think each group finishes. The top 2
             advance; order the 3rd-place teams for the last 8 spots.
           </p>
+          {!isLocked() && (
+            <p className="text-neutral-400 text-xs mt-1">
+              Picks lock at kickoff — {lockLabel()}
+            </p>
+          )}
         </div>
         <Link
           href="/bracket"
@@ -78,7 +84,7 @@ export default async function PredictPage() {
           Bracket →
         </Link>
       </div>
-      <RankForm groups={groups} initialRankings={rankings} />
+      <RankForm groups={groups} initialRankings={rankings} locked={isLocked()} />
     </div>
   );
 }

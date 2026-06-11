@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as db from "@/lib/db";
 import { getCurrentUser, isAdmin, COOKIES } from "@/lib/session";
+import { isLocked } from "@/lib/lock";
 
 const YEAR = 60 * 60 * 24 * 365;
 
@@ -60,6 +61,7 @@ export async function saveRankingsAction(
 ) {
   const user = await getCurrentUser();
   if (!user) throw new Error("Join with a username first.");
+  if (isLocked()) throw new Error("Predictions are locked — kickoff has passed.");
   await db.saveRankings(user.id, rows);
   refreshShared();
 }
@@ -69,6 +71,7 @@ export async function saveBracketAction(
 ) {
   const user = await getCurrentUser();
   if (!user) throw new Error("Join with a username first.");
+  if (isLocked()) throw new Error("Predictions are locked — kickoff has passed.");
   await db.saveBracketPicks(user.id, rows);
   refreshShared();
 }

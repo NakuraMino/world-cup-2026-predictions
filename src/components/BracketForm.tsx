@@ -17,10 +17,12 @@ export function BracketForm({
   roleMap,
   teamInfo,
   initialPicks,
+  locked = false,
 }: {
   roleMap: Record<string, string>;
   teamInfo: Record<string, Team>;
   initialPicks: Record<number, string>;
+  locked?: boolean;
 }) {
   const [picks, setPicks] = useState<Record<number, string>>(initialPicks);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">(
@@ -36,7 +38,7 @@ export function BracketForm({
     id ? teamInfo[id] ?? { name: id, flag: "" } : null;
 
   function choose(matchId: number, teamId: string | null) {
-    if (!teamId) return;
+    if (!teamId || locked) return;
     setPicks((p) => {
       const next = { ...p };
       if (next[matchId] === teamId) delete next[matchId];
@@ -66,7 +68,13 @@ export function BracketForm({
   const seeded = Object.keys(roleMap).length >= 32;
 
   return (
-    <div className="pb-24 space-y-6">
+    <div className={`space-y-6 ${locked ? "" : "pb-24"}`}>
+      {locked && (
+        <div className="rounded-lg border border-neutral-300 bg-neutral-100 p-3 text-sm text-neutral-700">
+          🔒 Predictions are locked — kickoff has passed. You can view your
+          bracket but no longer change it.
+        </div>
+      )}
       {!seeded && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           Some bracket slots are still <strong>TBD</strong>. Finish ranking all
@@ -113,11 +121,13 @@ export function BracketForm({
                       <TeamButton
                         team={tm(r.a)}
                         selected={r.winner === r.a && !!r.a}
+                        disabled={locked}
                         onClick={() => choose(m.id, r.a)}
                       />
                       <TeamButton
                         team={tm(r.b)}
                         selected={r.winner === r.b && !!r.b}
+                        disabled={locked}
                         onClick={() => choose(m.id, r.b)}
                       />
                     </div>
@@ -130,28 +140,30 @@ export function BracketForm({
       })}
 
       {/* Sticky save bar */}
-      <div className="fixed bottom-0 inset-x-0 bg-white/90 backdrop-blur border-t border-neutral-200">
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
-          <span className="text-sm text-neutral-500">
-            {picksMade}/{KO_MATCHES.length} winners picked
-          </span>
-          <span className="text-sm ml-auto">
-            {status === "saved" && (
-              <span className="text-emerald-600">✓ Saved</span>
-            )}
-            {status === "error" && (
-              <span className="text-red-600">Save failed — try again</span>
-            )}
-          </span>
-          <button
-            onClick={save}
-            disabled={status === "saving"}
-            className="px-5 py-2 rounded-lg bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-700 disabled:opacity-50 transition-colors"
-          >
-            {status === "saving" ? "Saving…" : "Save bracket"}
-          </button>
+      {!locked && (
+        <div className="fixed bottom-0 inset-x-0 bg-white/90 backdrop-blur border-t border-neutral-200">
+          <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
+            <span className="text-sm text-neutral-500">
+              {picksMade}/{KO_MATCHES.length} winners picked
+            </span>
+            <span className="text-sm ml-auto">
+              {status === "saved" && (
+                <span className="text-emerald-600">✓ Saved</span>
+              )}
+              {status === "error" && (
+                <span className="text-red-600">Save failed — try again</span>
+              )}
+            </span>
+            <button
+              onClick={save}
+              disabled={status === "saving"}
+              className="px-5 py-2 rounded-lg bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-700 disabled:opacity-50 transition-colors"
+            >
+              {status === "saving" ? "Saving…" : "Save bracket"}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -159,10 +171,12 @@ export function BracketForm({
 function TeamButton({
   team,
   selected,
+  disabled,
   onClick,
 }: {
   team: { name: string; flag: string } | null;
   selected: boolean;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   if (!team) {
@@ -175,7 +189,8 @@ function TeamButton({
   return (
     <button
       onClick={onClick}
-      className={`px-3 py-2 rounded-lg border text-sm text-left truncate transition-colors ${
+      disabled={disabled}
+      className={`px-3 py-2 rounded-lg border text-sm text-left truncate transition-colors disabled:cursor-default ${
         selected
           ? "bg-neutral-900 text-white border-neutral-900"
           : "bg-white text-neutral-600 border-neutral-200 hover:border-neutral-400 hover:text-neutral-900"

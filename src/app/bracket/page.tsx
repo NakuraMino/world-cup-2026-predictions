@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/session";
 import { getTeams, getRankings, getBracketPicks } from "@/lib/db";
 import { buildRoleMap } from "@/lib/bracket";
 import { BracketForm } from "@/components/BracketForm";
+import { isLocked } from "@/lib/lock";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,7 @@ export default async function BracketPage() {
         roleMap={roleMap}
         teamInfo={teamInfo}
         initialPicks={initialPicks}
+        locked={isLocked()}
       />
     </div>
   );

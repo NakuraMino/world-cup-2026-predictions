@@ -10,9 +10,11 @@ type Group = { letter: string; teams: Team[] };
 export function RankForm({
   groups,
   initialRankings,
+  locked = false,
 }: {
   groups: Group[];
   initialRankings: DbRanking[];
+  locked?: boolean;
 }) {
   const teamInfo = useMemo(() => {
     const m = new Map<string, Team>();
@@ -102,7 +104,13 @@ export function RankForm({
   }
 
   return (
-    <div className="pb-24 space-y-6">
+    <div className={`space-y-6 ${locked ? "" : "pb-24"}`}>
+      {locked && (
+        <div className="rounded-lg border border-neutral-300 bg-neutral-100 p-3 text-sm text-neutral-700">
+          🔒 Predictions are locked — kickoff has passed. You can view your
+          picks but no longer change them.
+        </div>
+      )}
       {/* Groups */}
       <div className="grid sm:grid-cols-2 gap-4">
         {groups.map((g) => {
@@ -116,7 +124,7 @@ export function RankForm({
                 <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
                   Group {g.letter}
                 </span>
-                {ord.length > 0 && (
+                {ord.length > 0 && !locked && (
                   <button
                     onClick={() => {
                       setOrder((o) => ({ ...o, [g.letter]: [] }));
@@ -137,7 +145,8 @@ export function RankForm({
                     <li key={t.id}>
                       <button
                         onClick={() => toggle(g.letter, t.id)}
-                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg border text-sm text-left transition-colors ${
+                        disabled={locked}
+                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg border text-sm text-left transition-colors disabled:cursor-default ${
                           ranked
                             ? "border-neutral-300 bg-neutral-50"
                             : "border-transparent hover:bg-neutral-50"
@@ -194,7 +203,8 @@ export function RankForm({
                   <li key={id}>
                     <button
                       onClick={() => toggleThird(id)}
-                      className="w-full flex items-center gap-3 px-3 py-2 rounded-lg border border-neutral-200 bg-neutral-50 text-sm text-left hover:border-neutral-300 transition-colors"
+                      disabled={locked}
+                      className="w-full flex items-center gap-3 px-3 py-2 rounded-lg border border-neutral-200 bg-neutral-50 text-sm text-left hover:border-neutral-300 transition-colors disabled:cursor-default"
                     >
                       <span
                         className={`flex-none w-6 h-6 rounded-full grid place-items-center text-xs font-semibold ${
@@ -231,28 +241,30 @@ export function RankForm({
       </div>
 
       {/* Sticky save bar */}
-      <div className="fixed bottom-0 inset-x-0 bg-white/90 backdrop-blur border-t border-neutral-200">
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
-          <span className="text-sm text-neutral-500">
-            {rankedGroups}/12 groups ranked
-          </span>
-          <span className="text-sm ml-auto">
-            {status === "saved" && (
-              <span className="text-emerald-600">✓ Saved</span>
-            )}
-            {status === "error" && (
-              <span className="text-red-600">Save failed — try again</span>
-            )}
-          </span>
-          <button
-            onClick={save}
-            disabled={status === "saving"}
-            className="px-5 py-2 rounded-lg bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-700 disabled:opacity-50 transition-colors"
-          >
-            {status === "saving" ? "Saving…" : "Save rankings"}
-          </button>
+      {!locked && (
+        <div className="fixed bottom-0 inset-x-0 bg-white/90 backdrop-blur border-t border-neutral-200">
+          <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
+            <span className="text-sm text-neutral-500">
+              {rankedGroups}/12 groups ranked
+            </span>
+            <span className="text-sm ml-auto">
+              {status === "saved" && (
+                <span className="text-emerald-600">✓ Saved</span>
+              )}
+              {status === "error" && (
+                <span className="text-red-600">Save failed — try again</span>
+              )}
+            </span>
+            <button
+              onClick={save}
+              disabled={status === "saving"}
+              className="px-5 py-2 rounded-lg bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-700 disabled:opacity-50 transition-colors"
+            >
+              {status === "saving" ? "Saving…" : "Save rankings"}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
