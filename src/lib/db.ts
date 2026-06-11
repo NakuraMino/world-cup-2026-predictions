@@ -8,6 +8,7 @@ import type {
   DbUser,
   DbPrediction,
   DbChampionPick,
+  Outcome,
 } from "./types";
 
 export async function getTeams(): Promise<DbTeam[]> {
@@ -58,15 +59,14 @@ export async function getAllPredictions(): Promise<DbPrediction[]> {
 
 export async function savePredictions(
   userId: string,
-  entries: { matchId: number; home: number; away: number }[]
+  entries: { matchId: number; pick: Outcome }[]
 ): Promise<void> {
   if (entries.length === 0) return;
   const now = new Date().toISOString();
   const rows = entries.map((e) => ({
     user_id: userId,
     match_id: e.matchId,
-    home_score: e.home,
-    away_score: e.away,
+    pick: e.pick,
     updated_at: now,
   }));
   await sbInsert("predictions", rows, {
@@ -92,13 +92,9 @@ export async function setChampionPick(
 
 export async function setResult(
   matchId: number,
-  home: number | null,
-  away: number | null
+  result: Outcome | null
 ): Promise<void> {
-  await sbPatch("matches", `id=eq.${matchId}`, {
-    home_score: home,
-    away_score: away,
-  });
+  await sbPatch("matches", `id=eq.${matchId}`, { result });
 }
 
 // Loads the verified teams + group fixtures. Safe to run repeatedly — existing

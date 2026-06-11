@@ -19,8 +19,7 @@ create table if not exists matches (
   away_team   text references teams(id),
   home_label  text,                  -- placeholder for knockouts ('Winner Group A')
   away_label  text,
-  home_score  integer,               -- actual result; null until played
-  away_score  integer
+  result      text                   -- actual winner: 'H' home, 'D' draw, 'A' away; null until played
 );
 
 -- Users: username only, no password
@@ -30,17 +29,16 @@ create table if not exists users (
   created_at timestamptz default now()
 );
 
--- Predictions: one scoreline per user per match
+-- Predictions: one winner pick per user per match
 create table if not exists predictions (
   user_id    uuid references users(id) on delete cascade,
   match_id   integer references matches(id) on delete cascade,
-  home_score integer not null,
-  away_score integer not null,
+  pick       text not null,         -- 'H' home win, 'D' draw, 'A' away win
   updated_at timestamptz default now(),
   primary key (user_id, match_id)
 );
 
--- Champion pick (bonus points)
+-- Champion pick (just for fun / bragging rights)
 create table if not exists champion_picks (
   user_id uuid primary key references users(id) on delete cascade,
   team_id text references teams(id)

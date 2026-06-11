@@ -10,22 +10,16 @@ Built with **Next.js 16**, **Supabase** (free Postgres), and deployed on
 ## How it works
 
 - **Join** with a username (remembered on your device via a cookie).
-- **Predict** a score for each of the 72 group-stage matches and pick your
-  champion.
+- **Predict** the winner (or a draw) of each of the 72 group-stage matches and
+  pick your champion.
 - **Everyone** page compares all players' picks side by side.
 - **Leaderboard** scores predictions automatically as results come in.
-- **Admin** (`/results`, protected by a code) enters the real scores.
+- **Admin** (`/results`, protected by a code) taps the actual winners.
 
 ### Scoring
 
-| Outcome | Points |
-| --- | --- |
-| Exact score | 5 |
-| Right winner + right goal margin | 3 |
-| Right winner / draw only | 2 |
-| Correct champion (bonus) | 10 |
-
-Edit the values in [`src/lib/scoring.ts`](src/lib/scoring.ts) to change them.
+Dead simple: **1 point for every correct winner pick.** Pick your champion too,
+just for bragging rights. Tweak in [`src/lib/scoring.ts`](src/lib/scoring.ts).
 
 ## Local setup
 

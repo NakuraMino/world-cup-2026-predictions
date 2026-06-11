@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as db from "@/lib/db";
 import { getCurrentUser, isAdmin, COOKIES } from "@/lib/session";
+import type { Outcome } from "@/lib/types";
 
 const YEAR = 60 * 60 * 24 * 365;
 
@@ -35,7 +36,7 @@ function refreshShared() {
 }
 
 export async function savePredictionsAction(
-  entries: { matchId: number; home: number; away: number }[],
+  entries: { matchId: number; pick: Outcome }[],
   championTeam: string | null
 ) {
   const user = await getCurrentUser();
@@ -64,11 +65,10 @@ export async function adminLoginAction(formData: FormData) {
 
 export async function saveResultAction(
   matchId: number,
-  home: number | null,
-  away: number | null
+  result: Outcome | null
 ) {
   if (!(await isAdmin())) throw new Error("Admin only.");
-  await db.setResult(matchId, home, away);
+  await db.setResult(matchId, result);
   revalidatePath("/results");
   refreshShared();
 }

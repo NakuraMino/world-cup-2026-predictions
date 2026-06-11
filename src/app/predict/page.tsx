@@ -35,7 +35,7 @@ export default async function PredictPage() {
         <Link href="/" className="underline">
           home page
         </Link>{" "}
-        first, then come back to make your predictions.
+        first, then come back to make your picks.
       </Notice>
     );
   }
@@ -69,33 +69,35 @@ export default async function PredictPage() {
     return {
       id: m.id,
       group: m.grp ?? "",
-      date: m.kickoff ? m.kickoff.slice(0, 10) : "",
       home: { id: h.id, name: h.name, flag: h.flag ?? "" },
       away: { id: a.id, name: a.name, flag: a.flag ?? "" },
-      locked: m.home_score !== null && m.away_score !== null,
+      locked: m.result !== null,
     };
   });
 
-  const initialPreds: Record<number, { home: number; away: number }> = {};
-  for (const p of preds)
-    initialPreds[p.match_id] = { home: p.home_score, away: p.away_score };
+  const initialPicks: Record<number, "H" | "D" | "A"> = {};
+  for (const p of preds) initialPicks[p.match_id] = p.pick;
 
-  const myChampion =
-    champs.find((c) => c.user_id === user.id)?.team_id ?? "";
+  const myChampion = champs.find((c) => c.user_id === user.id)?.team_id ?? "";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold">Your predictions</h1>
-        <p className="text-slate-500 text-sm">
-          Enter a score for each match. Saved automatically when you hit save —
-          edit any time before kickoff. Matches with a result are locked.
+        <h1 className="text-2xl font-semibold tracking-tight">Your picks</h1>
+        <p className="text-neutral-500 text-sm">
+          Tap who you think wins each match (or a draw). Hit save when you&apos;re
+          done — edit any time before kickoff.
         </p>
       </div>
       <PredictionForm
         matches={formMatches}
-        teams={teams.map((t) => ({ id: t.id, name: t.name, flag: t.flag ?? "", group: t.grp }))}
-        initialPredictions={initialPreds}
+        teams={teams.map((t) => ({
+          id: t.id,
+          name: t.name,
+          flag: t.flag ?? "",
+          group: t.grp,
+        }))}
+        initialPicks={initialPicks}
         initialChampion={myChampion}
       />
     </div>
@@ -104,7 +106,7 @@ export default async function PredictPage() {
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-6 text-slate-700">
+    <div className="rounded-xl border border-neutral-200 bg-white p-6 text-neutral-700">
       {children}
     </div>
   );

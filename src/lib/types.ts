@@ -1,5 +1,7 @@
 // Database row shapes (mirror supabase/schema.sql).
 
+export type Outcome = "H" | "D" | "A"; // home win, draw, away win
+
 export type DbTeam = {
   id: string;
   name: string;
@@ -16,8 +18,7 @@ export type DbMatch = {
   away_team: string | null;
   home_label: string | null;
   away_label: string | null;
-  home_score: number | null;
-  away_score: number | null;
+  result: Outcome | null; // actual winner; null until played
 };
 
 export type DbUser = {
@@ -29,8 +30,7 @@ export type DbUser = {
 export type DbPrediction = {
   user_id: string;
   match_id: number;
-  home_score: number;
-  away_score: number;
+  pick: Outcome; // who the user thinks wins
 };
 
 export type DbChampionPick = {

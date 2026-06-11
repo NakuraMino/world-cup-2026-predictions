@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { saveResultAction } from "@/app/actions";
+import type { Outcome } from "@/lib/types";
 
 export type ResultMatch = {
   id: number;
   group: string;
-  home: string;
-  away: string;
-  homeScore: number | null;
-  awayScore: number | null;
+  home: { name: string; flag: string };
+  away: { name: string; flag: string };
+  result: Outcome | null;
 };
 
 export function ResultsForm({ matches }: { matches: ResultMatch[] }) {
@@ -24,13 +24,16 @@ export function ResultsForm({ matches }: { matches: ResultMatch[] }) {
   }, [matches]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {groups.map(([letter, ms]) => (
-        <div key={letter} className="rounded-xl bg-white border border-slate-200 overflow-hidden">
-          <div className="bg-slate-100 px-4 py-2 font-semibold text-sm">
+        <div
+          key={letter}
+          className="rounded-xl bg-white border border-neutral-200 overflow-hidden"
+        >
+          <div className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-400 border-b border-neutral-100">
             Group {letter}
           </div>
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-neutral-100">
             {ms.map((m) => (
               <ResultRow key={m.id} match={m} />
             ))}
@@ -42,75 +45,73 @@ export function ResultsForm({ matches }: { matches: ResultMatch[] }) {
 }
 
 function ResultRow({ match }: { match: ResultMatch }) {
-  const [home, setHome] = useState(
-    match.homeScore !== null ? String(match.homeScore) : ""
-  );
-  const [away, setAway] = useState(
-    match.awayScore !== null ? String(match.awayScore) : ""
-  );
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">(
-    "idle"
-  );
+  const [result, setResult] = useState<Outcome | null>(match.result);
+  const [status, setStatus] = useState<"idle" | "saving" | "error">("idle");
 
-  function clean(v: string) {
-    return v.replace(/[^0-9]/g, "").slice(0, 2);
-  }
-
-  async function save(clearIt = false) {
+  async function choose(outcome: Outcome) {
+    const next = result === outcome ? null : outcome;
+    setResult(next);
     setStatus("saving");
     try {
-      if (clearIt) {
-        await saveResultAction(match.id, null, null);
-        setHome("");
-        setAway("");
-      } else {
-        await saveResultAction(match.id, Number(home), Number(away));
-      }
-      setStatus("saved");
+      await saveResultAction(match.id, next);
+      setStatus("idle");
     } catch {
       setStatus("error");
     }
   }
 
-  const canSave = home !== "" && away !== "" && status !== "saving";
-
   return (
-    <li className="flex items-center gap-2 px-3 sm:px-4 py-2.5 text-sm">
-      <span className="flex-1 text-right truncate">{match.home}</span>
-      <input
-        inputMode="numeric"
-        value={home}
-        onChange={(e) => {
-          setHome(clean(e.target.value));
-          setStatus("idle");
-        }}
-        className="w-10 text-center rounded-lg border border-slate-300 py-1.5"
-      />
-      <span className="text-slate-400">–</span>
-      <input
-        inputMode="numeric"
-        value={away}
-        onChange={(e) => {
-          setAway(clean(e.target.value));
-          setStatus("idle");
-        }}
-        className="w-10 text-center rounded-lg border border-slate-300 py-1.5"
-      />
-      <span className="flex-1 truncate">{match.away}</span>
-      <button
-        onClick={() => save(false)}
-        disabled={!canSave}
-        className="px-3 py-1 rounded-lg bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800 disabled:opacity-40"
-      >
-        {status === "saving" ? "…" : status === "saved" ? "✓" : "Save"}
-      </button>
-      <button
-        onClick={() => save(true)}
-        title="Clear result"
-        className="px-2 py-1 rounded-lg text-slate-400 text-xs hover:text-red-600"
-      >
-        ✕
-      </button>
+    <li className="px-3 sm:px-4 py-3">
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-1.5">
+        <Btn side="home" selected={result === "H"} onClick={() => choose("H")}>
+          <span className="truncate">
+            {match.home.flag} {match.home.name}
+          </span>
+        </Btn>
+        <Btn side="draw" selected={result === "D"} onClick={() => choose("D")}>
+          Draw
+        </Btn>
+        <Btn side="away" selected={result === "A"} onClick={() => choose("A")}>
+          <span className="truncate">
+            {match.away.name} {match.away.flag}
+          </span>
+        </Btn>
+      </div>
+      {status === "error" && (
+        <p className="text-xs text-red-600 mt-1">Save failed — try again</p>
+      )}
     </li>
+  );
+}
+
+function Btn({
+  side,
+  selected,
+  onClick,
+  children,
+}: {
+  side: "home" | "draw" | "away";
+  selected: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const align =
+    side === "home"
+      ? "justify-end text-right"
+      : side === "away"
+        ? "justify-start text-left"
+        : "justify-center";
+  const width = side === "draw" ? "px-4" : "px-3";
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center ${align} ${width} py-2 rounded-lg border text-sm transition-colors ${
+        selected
+          ? "bg-neutral-900 text-white border-neutral-900"
+          : "bg-white text-neutral-600 border-neutral-200 hover:border-neutral-400 hover:text-neutral-900"
+      }`}
+    >
+      {children}
+    </button>
   );
 }

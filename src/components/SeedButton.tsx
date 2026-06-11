@@ -26,14 +26,14 @@ export function SeedButton() {
       <button
         onClick={run}
         disabled={status === "loading"}
-        className="px-5 py-2 rounded-lg bg-emerald-700 text-white font-medium hover:bg-emerald-800 disabled:opacity-60"
+        className="px-5 py-2 rounded-lg bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-700 disabled:opacity-50 transition-colors"
       >
         {status === "loading" ? "Loading…" : "Load teams & fixtures"}
       </button>
       {msg && (
         <p
           className={`text-sm ${
-            status === "error" ? "text-red-600" : "text-emerald-700"
+            status === "error" ? "text-red-600" : "text-emerald-600"
           }`}
         >
           {msg}

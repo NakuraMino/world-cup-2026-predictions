@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { savePredictionsAction } from "@/app/actions";
+import type { Outcome } from "@/lib/types";
 
 export type FormMatch = {
   id: number;
   group: string;
-  date: string;
   home: { id: string; name: string; flag: string };
   away: { id: string; name: string; flag: string };
   locked: boolean;
@@ -14,29 +14,23 @@ export type FormMatch = {
 
 type TeamOpt = { id: string; name: string; flag: string; group: string };
 
-type Scores = Record<number, { home: string; away: string }>;
+type Picks = Record<number, Outcome | "">;
 
 export function PredictionForm({
   matches,
   teams,
-  initialPredictions,
+  initialPicks,
   initialChampion,
 }: {
   matches: FormMatch[];
   teams: TeamOpt[];
-  initialPredictions: Record<number, { home: number; away: number }>;
+  initialPicks: Record<number, Outcome>;
   initialChampion: string;
 }) {
-  const [scores, setScores] = useState<Scores>(() => {
-    const s: Scores = {};
-    for (const m of matches) {
-      const p = initialPredictions[m.id];
-      s[m.id] = {
-        home: p ? String(p.home) : "",
-        away: p ? String(p.away) : "",
-      };
-    }
-    return s;
+  const [picks, setPicks] = useState<Picks>(() => {
+    const p: Picks = {};
+    for (const m of matches) p[m.id] = initialPicks[m.id] ?? "";
+    return p;
   });
   const [champion, setChampion] = useState(initialChampion);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">(
@@ -53,23 +47,16 @@ export function PredictionForm({
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [matches]);
 
-  function update(id: number, side: "home" | "away", value: string) {
-    const clean = value.replace(/[^0-9]/g, "").slice(0, 2);
-    setScores((s) => ({ ...s, [id]: { ...s[id], [side]: clean } }));
+  function choose(id: number, pick: Outcome) {
+    setPicks((p) => ({ ...p, [id]: p[id] === pick ? "" : pick }));
     setStatus("idle");
   }
 
   async function save() {
     setStatus("saving");
     const entries = matches
-      .filter((m) => !m.locked)
-      .map((m) => ({ m, s: scores[m.id] }))
-      .filter(({ s }) => s.home !== "" && s.away !== "")
-      .map(({ m, s }) => ({
-        matchId: m.id,
-        home: Number(s.home),
-        away: Number(s.away),
-      }));
+      .filter((m) => !m.locked && picks[m.id])
+      .map((m) => ({ matchId: m.id, pick: picks[m.id] as Outcome }));
     try {
       await savePredictionsAction(entries, champion || null);
       setStatus("saved");
@@ -78,15 +65,13 @@ export function PredictionForm({
     }
   }
 
-  const filledCount = matches.filter(
-    (m) => scores[m.id]?.home !== "" && scores[m.id]?.away !== ""
-  ).length;
+  const filled = matches.filter((m) => picks[m.id]).length;
 
   return (
-    <div className="pb-24">
+    <div className="pb-24 space-y-6">
       {/* Champion pick */}
-      <div className="rounded-xl bg-white border border-slate-200 p-4 mb-5">
-        <label className="block font-semibold mb-2">
+      <div className="rounded-xl bg-white border border-neutral-200 p-4">
+        <label className="block text-sm font-medium mb-2">
           🏆 Your champion pick
         </label>
         <select
@@ -95,7 +80,7 @@ export function PredictionForm({
             setChampion(e.target.value);
             setStatus("idle");
           }}
-          className="w-full sm:w-80 rounded-lg border border-slate-300 px-3 py-2"
+          className="w-full sm:w-80 rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:outline-none focus:border-neutral-400"
         >
           <option value="">— pick a team —</option>
           {teams.map((t) => (
@@ -106,53 +91,58 @@ export function PredictionForm({
         </select>
       </div>
 
-      <div className="space-y-6">
-        {groups.map(([letter, ms]) => (
-          <div
-            key={letter}
-            className="rounded-xl bg-white border border-slate-200 overflow-hidden"
-          >
-            <div className="bg-slate-100 px-4 py-2 font-semibold text-sm">
-              Group {letter}
-            </div>
-            <ul className="divide-y divide-slate-100">
-              {ms.map((m) => (
-                <li
-                  key={m.id}
-                  className="flex items-center gap-2 px-3 sm:px-4 py-2.5"
-                >
-                  <span className="hidden sm:block w-16 text-xs text-slate-400">
-                    {m.date.slice(5)}
-                  </span>
-                  <span className="flex-1 text-right truncate">
-                    {m.home.flag} {m.home.name}
-                  </span>
-                  <ScoreBox
-                    value={scores[m.id]?.home ?? ""}
-                    onChange={(v) => update(m.id, "home", v)}
-                    disabled={m.locked}
-                  />
-                  <span className="text-slate-400">–</span>
-                  <ScoreBox
-                    value={scores[m.id]?.away ?? ""}
-                    onChange={(v) => update(m.id, "away", v)}
-                    disabled={m.locked}
-                  />
-                  <span className="flex-1 truncate">
-                    {m.away.name} {m.away.flag}
-                  </span>
-                </li>
-              ))}
-            </ul>
+      {groups.map(([letter, ms]) => (
+        <div
+          key={letter}
+          className="rounded-xl bg-white border border-neutral-200 overflow-hidden"
+        >
+          <div className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-400 border-b border-neutral-100">
+            Group {letter}
           </div>
-        ))}
-      </div>
+          <ul className="divide-y divide-neutral-100">
+            {ms.map((m) => (
+              <li key={m.id} className="px-3 sm:px-4 py-3">
+                <div className="grid grid-cols-[1fr_auto_1fr] gap-1.5">
+                  <PickButton
+                    side="home"
+                    selected={picks[m.id] === "H"}
+                    disabled={m.locked}
+                    onClick={() => choose(m.id, "H")}
+                  >
+                    <span className="truncate">
+                      {m.home.flag} {m.home.name}
+                    </span>
+                  </PickButton>
+                  <PickButton
+                    side="draw"
+                    selected={picks[m.id] === "D"}
+                    disabled={m.locked}
+                    onClick={() => choose(m.id, "D")}
+                  >
+                    Draw
+                  </PickButton>
+                  <PickButton
+                    side="away"
+                    selected={picks[m.id] === "A"}
+                    disabled={m.locked}
+                    onClick={() => choose(m.id, "A")}
+                  >
+                    <span className="truncate">
+                      {m.away.name} {m.away.flag}
+                    </span>
+                  </PickButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
 
       {/* Sticky save bar */}
-      <div className="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 shadow-lg">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-3">
-          <span className="text-sm text-slate-500">
-            {filledCount}/{matches.length} matches predicted
+      <div className="fixed bottom-0 inset-x-0 bg-white/90 backdrop-blur border-t border-neutral-200">
+        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
+          <span className="text-sm text-neutral-500">
+            {filled}/{matches.length} picked
           </span>
           <span className="text-sm ml-auto">
             {status === "saved" && (
@@ -165,9 +155,9 @@ export function PredictionForm({
           <button
             onClick={save}
             disabled={status === "saving"}
-            className="px-5 py-2 rounded-lg bg-emerald-700 text-white font-medium hover:bg-emerald-800 disabled:opacity-60"
+            className="px-5 py-2 rounded-lg bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-700 disabled:opacity-50 transition-colors"
           >
-            {status === "saving" ? "Saving…" : "Save predictions"}
+            {status === "saving" ? "Saving…" : "Save picks"}
           </button>
         </div>
       </div>
@@ -175,23 +165,37 @@ export function PredictionForm({
   );
 }
 
-function ScoreBox({
-  value,
-  onChange,
+function PickButton({
+  side,
+  selected,
   disabled,
+  onClick,
+  children,
 }: {
-  value: string;
-  onChange: (v: string) => void;
+  side: "home" | "draw" | "away";
+  selected: boolean;
   disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
 }) {
+  const align =
+    side === "home"
+      ? "justify-end text-right"
+      : side === "away"
+        ? "justify-start text-left"
+        : "justify-center";
+  const width = side === "draw" ? "px-4" : "px-3";
   return (
-    <input
-      inputMode="numeric"
-      value={value}
+    <button
+      onClick={onClick}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
-      className="w-10 text-center rounded-lg border border-slate-300 py-1.5 disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-      placeholder="–"
-    />
+      className={`flex items-center ${align} ${width} py-2 rounded-lg border text-sm transition-colors disabled:opacity-50 ${
+        selected
+          ? "bg-neutral-900 text-white border-neutral-900"
+          : "bg-white text-neutral-600 border-neutral-200 hover:border-neutral-400 hover:text-neutral-900"
+      }`}
+    >
+      {children}
+    </button>
   );
 }

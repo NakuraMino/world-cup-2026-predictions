@@ -6,8 +6,7 @@ import {
   getTeams,
   getChampionPicks,
 } from "@/lib/db";
-import { scorePrediction } from "@/lib/scoring";
-import type { DbTeam } from "@/lib/types";
+import type { DbTeam, Outcome } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -33,9 +32,7 @@ export default async function PicksPage() {
     );
   }
 
-  if (users.length === 0) {
-    return <Notice>No one has joined yet.</Notice>;
-  }
+  if (users.length === 0) return <Notice>No one has joined yet.</Notice>;
   if (matches.length === 0) {
     return (
       <Notice>
@@ -52,31 +49,32 @@ export default async function PicksPage() {
   const team = (id: string | null): DbTeam =>
     (id && teamMap.get(id)) || { id: id ?? "?", name: id ?? "TBD", grp: "", flag: "" };
 
-  const predMap = new Map<string, { home: number; away: number }>();
-  for (const p of predictions)
-    predMap.set(`${p.user_id}:${p.match_id}`, {
-      home: p.home_score,
-      away: p.away_score,
-    });
+  const predMap = new Map<string, Outcome>();
+  for (const p of predictions) predMap.set(`${p.user_id}:${p.match_id}`, p.pick);
 
   const championOf = new Map<string, string | null>();
   for (const c of champs) championOf.set(c.user_id, c.team_id);
 
   const groups = [...new Set(matches.map((m) => m.grp).filter(Boolean))].sort() as string[];
 
+  // Label for an outcome relative to a match.
+  const label = (o: Outcome, homeId: string, awayId: string) =>
+    o === "H" ? homeId : o === "A" ? awayId : "Draw";
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Everyone&apos;s picks</h1>
-        <p className="text-slate-500 text-sm">
-          Compare predictions side by side. Numbers in green are points earned
-          once a match has a result.
+        <h1 className="text-2xl font-semibold tracking-tight">Everyone&apos;s picks</h1>
+        <p className="text-neutral-500 text-sm">
+          Who each player has winning. Green means they got it right.
         </p>
       </div>
 
       {/* Champions */}
-      <div className="rounded-xl bg-white border border-slate-200 p-4">
-        <h2 className="font-semibold mb-2 text-sm">🏆 Champion picks</h2>
+      <div className="rounded-xl bg-white border border-neutral-200 p-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-2.5">
+          🏆 Champion picks
+        </h2>
         <div className="flex flex-wrap gap-2 text-sm">
           {users.map((u) => {
             const t = championOf.get(u.id);
@@ -84,9 +82,10 @@ export default async function PicksPage() {
             return (
               <span
                 key={u.id}
-                className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1"
+                className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-3 py-1"
               >
-                <span className="font-medium">{u.username}:</span>{" "}
+                <span className="font-medium">{u.username}</span>
+                <span className="text-neutral-400">·</span>
                 {tm ? `${tm.flag} ${tm.name}` : "—"}
               </span>
             );
@@ -97,18 +96,18 @@ export default async function PicksPage() {
       {groups.map((g) => {
         const groupMatches = matches.filter((m) => m.grp === g);
         return (
-          <div key={g} className="rounded-xl bg-white border border-slate-200 overflow-hidden">
-            <div className="bg-slate-100 px-4 py-2 font-semibold text-sm">
+          <div key={g} className="rounded-xl bg-white border border-neutral-200 overflow-hidden">
+            <div className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-400 border-b border-neutral-100">
               Group {g}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm whitespace-nowrap">
-                <thead className="text-slate-500">
-                  <tr className="border-b border-slate-100">
+                <thead className="text-neutral-400">
+                  <tr className="border-b border-neutral-100">
                     <th className="text-left font-medium px-3 py-2 sticky left-0 bg-white">
                       Match
                     </th>
-                    <th className="px-3 py-2 font-medium">Result</th>
+                    <th className="px-3 py-2 font-medium">Winner</th>
                     {users.map((u) => (
                       <th key={u.id} className="px-3 py-2 font-medium text-center">
                         {u.username}
@@ -120,46 +119,37 @@ export default async function PicksPage() {
                   {groupMatches.map((m) => {
                     const h = team(m.home_team);
                     const a = team(m.away_team);
-                    const hasResult =
-                      m.home_score !== null && m.away_score !== null;
-                    const actual = hasResult
-                      ? { home: m.home_score!, away: m.away_score! }
-                      : null;
+                    const result = m.result;
                     return (
-                      <tr key={m.id} className="border-b border-slate-50">
-                        <td className="px-3 py-2 sticky left-0 bg-white">
-                          {h.flag} {h.id} <span className="text-slate-300">v</span>{" "}
+                      <tr key={m.id} className="border-b border-neutral-50 last:border-0">
+                        <td className="px-3 py-2.5 sticky left-0 bg-white">
+                          {h.flag} {h.id} <span className="text-neutral-300">v</span>{" "}
                           {a.id} {a.flag}
                         </td>
-                        <td className="px-3 py-2 text-center font-semibold">
-                          {actual ? `${actual.home}–${actual.away}` : "·"}
+                        <td className="px-3 py-2.5 text-center font-medium">
+                          {result ? label(result, h.id, a.id) : <span className="text-neutral-300">·</span>}
                         </td>
                         {users.map((u) => {
-                          const p = predMap.get(`${u.id}:${m.id}`);
-                          if (!p)
+                          const pick = predMap.get(`${u.id}:${m.id}`);
+                          if (!pick)
                             return (
-                              <td key={u.id} className="px-3 py-2 text-center text-slate-300">
+                              <td key={u.id} className="px-3 py-2.5 text-center text-neutral-300">
                                 –
                               </td>
                             );
-                          const pts = actual
-                            ? scorePrediction(
-                                { home_score: p.home, away_score: p.away },
-                                { home_score: actual.home, away_score: actual.away }
-                              )
-                            : null;
+                          const correct = result ? pick === result : null;
                           return (
-                            <td key={u.id} className="px-3 py-2 text-center">
-                              {p.home}–{p.away}
-                              {pts !== null && (
-                                <span
-                                  className={`ml-1 text-xs font-semibold ${
-                                    pts > 0 ? "text-emerald-600" : "text-slate-300"
-                                  }`}
-                                >
-                                  +{pts}
-                                </span>
-                              )}
+                            <td
+                              key={u.id}
+                              className={`px-3 py-2.5 text-center ${
+                                correct === true
+                                  ? "text-emerald-600 font-medium"
+                                  : correct === false
+                                    ? "text-neutral-300"
+                                    : "text-neutral-700"
+                              }`}
+                            >
+                              {label(pick, h.id, a.id)}
                             </td>
                           );
                         })}
@@ -178,7 +168,7 @@ export default async function PicksPage() {
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-6 text-slate-700">
+    <div className="rounded-xl border border-neutral-200 bg-white p-6 text-neutral-700">
       {children}
     </div>
   );
