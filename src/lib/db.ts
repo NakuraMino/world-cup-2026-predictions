@@ -8,6 +8,8 @@ import type {
   DbUser,
   DbRanking,
   DbBracketPick,
+  DbActualStanding,
+  DbActualResult,
 } from "./types";
 
 export async function getTeams(): Promise<DbTeam[]> {
@@ -95,6 +97,44 @@ export async function saveBracketPicks(
     "bracket_picks",
     rows.map((r) => ({ user_id: userId, ...r }))
   );
+}
+
+// --- actual results (admin) ---
+
+export async function getActualStandings(): Promise<DbActualStanding[]> {
+  // Resilient: returns [] if the table doesn't exist yet (migration not run).
+  try {
+    return await sbGet<DbActualStanding>("actual_standings?select=*");
+  } catch {
+    return [];
+  }
+}
+
+export async function saveActualStandings(
+  rows: { grp: string; team_id: string; pos: number }[]
+): Promise<void> {
+  await sbDelete("actual_standings", "grp=neq.__none__"); // clear all
+  if (rows.length > 0) await sbInsert("actual_standings", rows);
+}
+
+export async function getActualResults(): Promise<DbActualResult[]> {
+  try {
+    return await sbGet<DbActualResult>("actual_results?select=*");
+  } catch {
+    return [];
+  }
+}
+
+export async function saveActualRound(
+  round: string,
+  teamIds: string[]
+): Promise<void> {
+  await sbDelete("actual_results", `round=eq.${encodeURIComponent(round)}`);
+  if (teamIds.length > 0)
+    await sbInsert(
+      "actual_results",
+      teamIds.map((team_id) => ({ round, team_id }))
+    );
 }
 
 // --- seeding ---

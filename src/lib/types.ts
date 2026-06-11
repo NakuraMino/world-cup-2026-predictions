@@ -40,3 +40,15 @@ export type DbBracketPick = {
   match_id: number;
   team_id: string;
 };
+
+// Actual results (admin-entered).
+export type DbActualStanding = {
+  grp: string;
+  team_id: string;
+  pos: number;
+};
+
+export type DbActualResult = {
+  round: string; // 'R16' | 'QF' | 'SF' | 'F' | 'CH'
+  team_id: string;
+};

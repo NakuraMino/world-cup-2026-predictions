@@ -100,3 +100,19 @@ export async function seedAction() {
   revalidatePath("/predict");
   return res;
 }
+
+export async function saveActualStandingsAction(
+  rows: { grp: string; team_id: string; pos: number }[]
+) {
+  if (!(await isAdmin())) throw new Error("Admin only.");
+  await db.saveActualStandings(rows);
+  revalidatePath("/leaderboard");
+  revalidatePath("/results");
+}
+
+export async function saveActualRoundAction(round: string, teamIds: string[]) {
+  if (!(await isAdmin())) throw new Error("Admin only.");
+  await db.saveActualRound(round, teamIds);
+  revalidatePath("/leaderboard");
+  revalidatePath("/results");
+}

@@ -3,6 +3,23 @@
 import { useMemo, useState } from "react";
 import { saveRankingsAction } from "@/app/actions";
 import type { DbRanking } from "@/lib/types";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+  useSortable,
+  arrayMove,
+  sortableKeyboardCoordinates,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 type Team = { id: string; name: string; flag: string };
 type Group = { letter: string; teams: Team[] };
@@ -73,10 +90,18 @@ export function RankForm({
     setStatus("idle");
   }
 
-  function toggleThird(id: string) {
-    setThirdsOrder((cur) =>
-      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
-    );
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  function onThirdsDragEnd(e: DragEndEvent) {
+    const { active, over } = e;
+    if (!over || active.id === over.id) return;
+    const oldIndex = thirds.indexOf(String(active.id));
+    const newIndex = thirds.indexOf(String(over.id));
+    if (oldIndex < 0 || newIndex < 0) return;
+    setThirdsOrder(arrayMove(thirds, oldIndex, newIndex));
     setStatus("idle");
   }
 
@@ -195,46 +220,29 @@ export function RankForm({
               order them here.
             </p>
           ) : (
-            <ul className="space-y-1">
-              {thirds.map((id, i) => {
-                const t = teamInfo.get(id);
-                const advancing = i < 8;
-                return (
-                  <li key={id}>
-                    <button
-                      onClick={() => toggleThird(id)}
-                      disabled={locked}
-                      className="w-full flex items-center gap-3 px-3 py-2 rounded-lg border border-neutral-200 bg-neutral-50 text-sm text-left hover:border-neutral-300 transition-colors disabled:cursor-default"
-                    >
-                      <span
-                        className={`flex-none w-6 h-6 rounded-full grid place-items-center text-xs font-semibold ${
-                          advancing
-                            ? "bg-neutral-900 text-white"
-                            : "bg-neutral-200 text-neutral-500"
-                        }`}
-                      >
-                        {i + 1}
-                      </span>
-                      <span className="flex-1">
-                        {t?.flag} {t?.name ?? id}
-                      </span>
-                      {advancing ? (
-                        <span className="text-[11px] text-emerald-600 font-medium">
-                          → R32
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-neutral-400">out</span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={onThirdsDragEnd}
+            >
+              <SortableContext items={thirds} strategy={verticalListSortingStrategy}>
+                <ul className="space-y-1">
+                  {thirds.map((id, i) => (
+                    <SortableThird
+                      key={id}
+                      id={id}
+                      index={i}
+                      team={teamInfo.get(id)}
+                      locked={locked}
+                    />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
           )}
-          {thirds.length > 0 && (
+          {thirds.length > 0 && !locked && (
             <p className="text-xs text-neutral-400 px-1 pt-2">
-              Tap to order best → worst (tap an item to move it to the bottom of
-              the chosen order).
+              Drag to reorder best → worst. The top 8 advance.
             </p>
           )}
         </div>
@@ -266,5 +274,63 @@ export function RankForm({
         </div>
       )}
     </div>
+  );
+}
+
+function SortableThird({
+  id,
+  index,
+  team,
+  locked,
+}: {
+  id: string;
+  index: number;
+  team?: { name: string; flag: string };
+  locked: boolean;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id, disabled: locked });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+  const advancing = index < 8;
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={isDragging ? "relative z-10 opacity-70" : ""}
+    >
+      <div
+        {...attributes}
+        {...listeners}
+        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg border bg-neutral-50 text-sm touch-none select-none ${
+          locked
+            ? "border-neutral-200"
+            : "border-neutral-200 cursor-grab active:cursor-grabbing hover:border-neutral-300"
+        }`}
+      >
+        <span
+          className={`flex-none w-6 h-6 rounded-full grid place-items-center text-xs font-semibold ${
+            advancing ? "bg-neutral-900 text-white" : "bg-neutral-200 text-neutral-500"
+          }`}
+        >
+          {index + 1}
+        </span>
+        <span className="flex-1">
+          {team?.flag} {team?.name ?? id}
+        </span>
+        {advancing ? (
+          <span className="text-[11px] text-emerald-600 font-medium">→ R32</span>
+        ) : (
+          <span className="text-[11px] text-neutral-400">out</span>
+        )}
+        {!locked && (
+          <span className="text-neutral-300 leading-none" aria-hidden>
+            ⠿
+          </span>
+        )}
+      </div>
+    </li>
   );
 }

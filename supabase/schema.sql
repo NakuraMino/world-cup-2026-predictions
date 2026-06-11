@@ -52,12 +52,27 @@ create table if not exists bracket_picks (
   primary key (user_id, match_id)
 );
 
+-- Actual results (admin-entered), for scoring.
+create table if not exists actual_standings (
+  grp     text not null,
+  team_id text references teams(id),
+  pos     integer not null,            -- 1..4
+  primary key (grp, team_id)
+);
+create table if not exists actual_results (
+  round   text not null,               -- 'R16','QF','SF','F','CH'
+  team_id text references teams(id),
+  primary key (round, team_id)
+);
+
 -- Lock down direct public access. All reads/writes go through the Next.js
 -- server using the service-role key, which bypasses RLS. With RLS enabled and
 -- no policies defined, the public anon key can do nothing on its own.
 alter table teams          enable row level security;
 alter table matches        enable row level security;
 alter table users          enable row level security;
-alter table predictions    enable row level security;
-alter table champion_picks enable row level security;
-alter table bracket_picks  enable row level security;
+alter table predictions      enable row level security;
+alter table champion_picks   enable row level security;
+alter table bracket_picks    enable row level security;
+alter table actual_standings enable row level security;
+alter table actual_results   enable row level security;
