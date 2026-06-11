@@ -38,10 +38,18 @@ create table if not exists predictions (
   primary key (user_id, match_id)
 );
 
--- Champion pick (just for fun / bragging rights)
+-- Champion pick (legacy — superseded by the knockout bracket; kept for safety)
 create table if not exists champion_picks (
   user_id uuid primary key references users(id) on delete cascade,
   team_id text references teams(id)
+);
+
+-- Knockout bracket: the team a user picks to win each knockout match (73..104)
+create table if not exists bracket_picks (
+  user_id  uuid references users(id) on delete cascade,
+  match_id integer not null,
+  team_id  text references teams(id),
+  primary key (user_id, match_id)
 );
 
 -- Lock down direct public access. All reads/writes go through the Next.js
@@ -52,3 +60,4 @@ alter table matches        enable row level security;
 alter table users          enable row level security;
 alter table predictions    enable row level security;
 alter table champion_picks enable row level security;
+alter table bracket_picks  enable row level security;

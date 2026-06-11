@@ -20,6 +20,9 @@ export async function Nav() {
           <Link href="/predict" className="hover:text-neutral-900 transition-colors">
             Predict
           </Link>
+          <Link href="/bracket" className="hover:text-neutral-900 transition-colors">
+            Bracket
+          </Link>
           <Link href="/picks" className="hover:text-neutral-900 transition-colors">
             Everyone
           </Link>

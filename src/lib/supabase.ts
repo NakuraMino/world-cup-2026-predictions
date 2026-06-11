@@ -87,3 +87,14 @@ export async function sbPatch(
     throw new Error(`Supabase PATCH ${table}: ${res.status} ${await res.text()}`);
   }
 }
+
+export async function sbDelete(table: string, filter: string): Promise<void> {
+  const { url } = creds();
+  const res = await fetch(`${url}/rest/v1/${table}?${filter}`, {
+    method: "DELETE",
+    headers: headers({ Prefer: "return=minimal" }),
+  });
+  if (!res.ok) {
+    throw new Error(`Supabase DELETE ${table}: ${res.status} ${await res.text()}`);
+  }
+}

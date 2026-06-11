@@ -1,24 +1,22 @@
 import Link from "next/link";
 import {
   getAllUsers,
-  getAllPredictions,
-  getMatches,
+  getAllRankings,
+  getAllBracketPicks,
   getTeams,
-  getChampionPicks,
 } from "@/lib/db";
-import type { DbTeam, Outcome } from "@/lib/types";
+import { FINAL_MATCH_ID } from "@/lib/bracket";
 
 export const dynamic = "force-dynamic";
 
 export default async function PicksPage() {
-  let users, predictions, matches, teams, champs;
+  let users, rankings, brackets, teams;
   try {
-    [users, predictions, matches, teams, champs] = await Promise.all([
+    [users, rankings, brackets, teams] = await Promise.all([
       getAllUsers(),
-      getAllPredictions(),
-      getMatches(),
+      getAllRankings(),
+      getAllBracketPicks(),
       getTeams(),
-      getChampionPicks(),
     ]);
   } catch {
     return (
@@ -33,52 +31,41 @@ export default async function PicksPage() {
   }
 
   if (users.length === 0) return <Notice>No one has joined yet.</Notice>;
-  if (matches.length === 0) {
-    return (
-      <Notice>
-        No fixtures loaded yet — seed them from the{" "}
-        <Link href="/results" className="underline">
-          admin page
-        </Link>
-        .
-      </Notice>
-    );
-  }
 
-  const teamMap = new Map(teams.map((t) => [t.id, t]));
-  const team = (id: string | null): DbTeam =>
-    (id && teamMap.get(id)) || { id: id ?? "?", name: id ?? "TBD", grp: "", flag: "" };
+  const codeOf = new Map(teams.map((t) => [t.id, t.id]));
+  const flagOf = new Map(teams.map((t) => [t.id, t.flag ?? ""]));
+  const nameOf = new Map(teams.map((t) => [t.id, t.name]));
+  const letters = [...new Set(teams.map((t) => t.grp))].sort();
 
-  const predMap = new Map<string, Outcome>();
-  for (const p of predictions) predMap.set(`${p.user_id}:${p.match_id}`, p.pick);
+  // user → group → ordered team ids
+  const orderFor = (userId: string, scope: string) =>
+    rankings
+      .filter((r) => r.user_id === userId && r.scope === scope)
+      .sort((a, b) => a.pos - b.pos)
+      .map((r) => r.team_id);
 
-  const championOf = new Map<string, string | null>();
-  for (const c of champs) championOf.set(c.user_id, c.team_id);
-
-  const groups = [...new Set(matches.map((m) => m.grp).filter(Boolean))].sort() as string[];
-
-  // Label for an outcome relative to a match.
-  const label = (o: Outcome, homeId: string, awayId: string) =>
-    o === "H" ? homeId : o === "A" ? awayId : "Draw";
+  const championOf = (userId: string) =>
+    brackets.find(
+      (b) => b.user_id === userId && b.match_id === FINAL_MATCH_ID
+    )?.team_id ?? null;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Everyone&apos;s picks</h1>
         <p className="text-neutral-500 text-sm">
-          Who each player has winning. Green means they got it right.
+          Each player&apos;s predicted group order and their champion.
         </p>
       </div>
 
       {/* Champions */}
       <div className="rounded-xl bg-white border border-neutral-200 p-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-2.5">
-          🏆 Champion picks
+          🏆 Champions
         </h2>
         <div className="flex flex-wrap gap-2 text-sm">
           {users.map((u) => {
-            const t = championOf.get(u.id);
-            const tm = t ? team(t) : null;
+            const c = championOf(u.id);
             return (
               <span
                 key={u.id}
@@ -86,82 +73,50 @@ export default async function PicksPage() {
               >
                 <span className="font-medium">{u.username}</span>
                 <span className="text-neutral-400">·</span>
-                {tm ? `${tm.flag} ${tm.name}` : "—"}
+                {c ? `${flagOf.get(c) ?? ""} ${nameOf.get(c) ?? c}` : "—"}
               </span>
             );
           })}
         </div>
       </div>
 
-      {groups.map((g) => {
-        const groupMatches = matches.filter((m) => m.grp === g);
-        return (
-          <div key={g} className="rounded-xl bg-white border border-neutral-200 overflow-hidden">
-            <div className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-400 border-b border-neutral-100">
-              Group {g}
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm whitespace-nowrap">
-                <thead className="text-neutral-400">
-                  <tr className="border-b border-neutral-100">
-                    <th className="text-left font-medium px-3 py-2 sticky left-0 bg-white">
-                      Match
-                    </th>
-                    <th className="px-3 py-2 font-medium">Winner</th>
-                    {users.map((u) => (
-                      <th key={u.id} className="px-3 py-2 font-medium text-center">
-                        {u.username}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {groupMatches.map((m) => {
-                    const h = team(m.home_team);
-                    const a = team(m.away_team);
-                    const result = m.result;
-                    return (
-                      <tr key={m.id} className="border-b border-neutral-50 last:border-0">
-                        <td className="px-3 py-2.5 sticky left-0 bg-white">
-                          {h.flag} {h.id} <span className="text-neutral-300">v</span>{" "}
-                          {a.id} {a.flag}
-                        </td>
-                        <td className="px-3 py-2.5 text-center font-medium">
-                          {result ? label(result, h.id, a.id) : <span className="text-neutral-300">·</span>}
-                        </td>
-                        {users.map((u) => {
-                          const pick = predMap.get(`${u.id}:${m.id}`);
-                          if (!pick)
-                            return (
-                              <td key={u.id} className="px-3 py-2.5 text-center text-neutral-300">
-                                –
-                              </td>
-                            );
-                          const correct = result ? pick === result : null;
-                          return (
-                            <td
-                              key={u.id}
-                              className={`px-3 py-2.5 text-center ${
-                                correct === true
-                                  ? "text-emerald-600 font-medium"
-                                  : correct === false
-                                    ? "text-neutral-300"
-                                    : "text-neutral-700"
-                              }`}
-                            >
-                              {label(pick, h.id, a.id)}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+      {/* Group orders */}
+      {letters.map((g) => (
+        <div key={g} className="rounded-xl bg-white border border-neutral-200 overflow-hidden">
+          <div className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-400 border-b border-neutral-100">
+            Group {g}
           </div>
-        );
-      })}
+          <ul className="divide-y divide-neutral-100">
+            {users.map((u) => {
+              const ord = orderFor(u.id, g);
+              return (
+                <li
+                  key={u.id}
+                  className="px-4 py-2.5 flex items-baseline gap-3 text-sm"
+                >
+                  <span className="w-28 flex-none font-medium truncate">
+                    {u.username}
+                  </span>
+                  <span className="text-neutral-600">
+                    {ord.length === 0 ? (
+                      <span className="text-neutral-300">no pick yet</span>
+                    ) : (
+                      ord.map((id, i) => (
+                        <span key={id}>
+                          {i > 0 && <span className="text-neutral-300"> › </span>}
+                          <span className={i < 2 ? "font-medium text-neutral-900" : ""}>
+                            {flagOf.get(id)} {codeOf.get(id)}
+                          </span>
+                        </span>
+                      ))
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </div>
   );
 }

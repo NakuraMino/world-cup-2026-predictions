@@ -1,0 +1,258 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { saveRankingsAction } from "@/app/actions";
+import type { DbRanking } from "@/lib/types";
+
+type Team = { id: string; name: string; flag: string };
+type Group = { letter: string; teams: Team[] };
+
+export function RankForm({
+  groups,
+  initialRankings,
+}: {
+  groups: Group[];
+  initialRankings: DbRanking[];
+}) {
+  const teamInfo = useMemo(() => {
+    const m = new Map<string, Team>();
+    for (const g of groups) for (const t of g.teams) m.set(t.id, t);
+    return m;
+  }, [groups]);
+
+  const [order, setOrder] = useState<Record<string, string[]>>(() => {
+    const o: Record<string, string[]> = {};
+    for (const g of groups) {
+      o[g.letter] = initialRankings
+        .filter((r) => r.scope === g.letter)
+        .sort((a, b) => a.pos - b.pos)
+        .map((r) => r.team_id);
+    }
+    return o;
+  });
+
+  const [thirdsOrder, setThirdsOrder] = useState<string[]>(() =>
+    initialRankings
+      .filter((r) => r.scope === "THIRDS")
+      .sort((a, b) => a.pos - b.pos)
+      .map((r) => r.team_id)
+  );
+
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">(
+    "idle"
+  );
+
+  // The 3rd-place team of each fully/partly ranked group.
+  const thirdsSet = useMemo(() => {
+    const arr: string[] = [];
+    for (const g of groups) {
+      const ord = order[g.letter] ?? [];
+      if (ord.length >= 3) arr.push(ord[2]);
+    }
+    return arr;
+  }, [order, groups]);
+
+  // 3rd-place teams in the user's chosen order, with any new ones appended.
+  const thirds = useMemo(() => {
+    const set = new Set(thirdsSet);
+    const kept = thirdsOrder.filter((id) => set.has(id));
+    const added = thirdsSet.filter((id) => !kept.includes(id));
+    return [...kept, ...added];
+  }, [thirdsSet, thirdsOrder]);
+
+  function toggle(group: string, id: string) {
+    setOrder((o) => {
+      const cur = o[group] ?? [];
+      const next = cur.includes(id)
+        ? cur.filter((x) => x !== id)
+        : [...cur, id];
+      return { ...o, [group]: next };
+    });
+    setStatus("idle");
+  }
+
+  function toggleThird(id: string) {
+    setThirdsOrder((cur) =>
+      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+    );
+    setStatus("idle");
+  }
+
+  const rankedGroups = groups.filter(
+    (g) => (order[g.letter] ?? []).length === 4
+  ).length;
+
+  async function save() {
+    setStatus("saving");
+    const rows: { scope: string; team_id: string; pos: number }[] = [];
+    for (const g of groups) {
+      (order[g.letter] ?? []).forEach((id, i) =>
+        rows.push({ scope: g.letter, team_id: id, pos: i + 1 })
+      );
+    }
+    thirds.forEach((id, i) =>
+      rows.push({ scope: "THIRDS", team_id: id, pos: i + 1 })
+    );
+    try {
+      await saveRankingsAction(rows);
+      setStatus("saved");
+    } catch {
+      setStatus("error");
+    }
+  }
+
+  return (
+    <div className="pb-24 space-y-6">
+      {/* Groups */}
+      <div className="grid sm:grid-cols-2 gap-4">
+        {groups.map((g) => {
+          const ord = order[g.letter] ?? [];
+          return (
+            <div
+              key={g.letter}
+              className="rounded-xl bg-white border border-neutral-200 overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-neutral-100">
+                <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+                  Group {g.letter}
+                </span>
+                {ord.length > 0 && (
+                  <button
+                    onClick={() => {
+                      setOrder((o) => ({ ...o, [g.letter]: [] }));
+                      setStatus("idle");
+                    }}
+                    className="text-xs text-neutral-400 hover:text-neutral-700"
+                  >
+                    reset
+                  </button>
+                )}
+              </div>
+              <ul className="p-2 space-y-1">
+                {g.teams.map((t) => {
+                  const pos = ord.indexOf(t.id);
+                  const ranked = pos >= 0;
+                  const advancing = ranked && pos < 2;
+                  return (
+                    <li key={t.id}>
+                      <button
+                        onClick={() => toggle(g.letter, t.id)}
+                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg border text-sm text-left transition-colors ${
+                          ranked
+                            ? "border-neutral-300 bg-neutral-50"
+                            : "border-transparent hover:bg-neutral-50"
+                        }`}
+                      >
+                        <span
+                          className={`flex-none w-6 h-6 rounded-full grid place-items-center text-xs font-semibold ${
+                            advancing
+                              ? "bg-neutral-900 text-white"
+                              : ranked
+                                ? "bg-neutral-300 text-neutral-700"
+                                : "bg-neutral-100 text-neutral-300"
+                          }`}
+                        >
+                          {ranked ? pos + 1 : ""}
+                        </span>
+                        <span className="flex-1">
+                          {t.flag} {t.name}
+                        </span>
+                        {advancing && (
+                          <span className="text-[11px] text-emerald-600 font-medium">
+                            advances
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 3rd-place teams */}
+      <div className="rounded-xl bg-white border border-neutral-200 overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-neutral-100">
+          <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+            3rd-place teams — top 8 reach the Round of 32
+          </span>
+        </div>
+        <div className="p-3">
+          {thirds.length === 0 ? (
+            <p className="text-sm text-neutral-400 px-1 py-2">
+              Rank all four teams in a group to set its 3rd-place team, then
+              order them here.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {thirds.map((id, i) => {
+                const t = teamInfo.get(id);
+                const advancing = i < 8;
+                return (
+                  <li key={id}>
+                    <button
+                      onClick={() => toggleThird(id)}
+                      className="w-full flex items-center gap-3 px-3 py-2 rounded-lg border border-neutral-200 bg-neutral-50 text-sm text-left hover:border-neutral-300 transition-colors"
+                    >
+                      <span
+                        className={`flex-none w-6 h-6 rounded-full grid place-items-center text-xs font-semibold ${
+                          advancing
+                            ? "bg-neutral-900 text-white"
+                            : "bg-neutral-200 text-neutral-500"
+                        }`}
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="flex-1">
+                        {t?.flag} {t?.name ?? id}
+                      </span>
+                      {advancing ? (
+                        <span className="text-[11px] text-emerald-600 font-medium">
+                          → R32
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-neutral-400">out</span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {thirds.length > 0 && (
+            <p className="text-xs text-neutral-400 px-1 pt-2">
+              Tap to order best → worst (tap an item to move it to the bottom of
+              the chosen order).
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Sticky save bar */}
+      <div className="fixed bottom-0 inset-x-0 bg-white/90 backdrop-blur border-t border-neutral-200">
+        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
+          <span className="text-sm text-neutral-500">
+            {rankedGroups}/12 groups ranked
+          </span>
+          <span className="text-sm ml-auto">
+            {status === "saved" && (
+              <span className="text-emerald-600">✓ Saved</span>
+            )}
+            {status === "error" && (
+              <span className="text-red-600">Save failed — try again</span>
+            )}
+          </span>
+          <button
+            onClick={save}
+            disabled={status === "saving"}
+            className="px-5 py-2 rounded-lg bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-700 disabled:opacity-50 transition-colors"
+          >
+            {status === "saving" ? "Saving…" : "Save rankings"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

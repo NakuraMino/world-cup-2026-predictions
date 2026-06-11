@@ -1,14 +1,13 @@
 // Server-only data access over Supabase's REST API. Never import from a
 // client component.
-import { sbGet, sbInsert, sbPatch } from "./supabase";
+import { sbGet, sbInsert, sbDelete } from "./supabase";
 import { TEAMS, GROUP_FIXTURES } from "@/data/fixtures";
 import type {
   DbTeam,
   DbMatch,
   DbUser,
-  DbPrediction,
-  DbChampionPick,
-  Outcome,
+  DbRanking,
+  DbBracketPick,
 } from "./types";
 
 export async function getTeams(): Promise<DbTeam[]> {
@@ -45,60 +44,58 @@ export async function getAllUsers(): Promise<DbUser[]> {
   return sbGet<DbUser>("users?select=*&order=username.asc");
 }
 
-export async function getPredictionsForUser(
-  userId: string
-): Promise<DbPrediction[]> {
-  return sbGet<DbPrediction>(
-    `predictions?select=*&user_id=eq.${encodeURIComponent(userId)}`
+// --- rankings (group order + 3rd-place order) ---
+
+export async function getRankings(userId: string): Promise<DbRanking[]> {
+  return sbGet<DbRanking>(
+    `rankings?select=*&user_id=eq.${encodeURIComponent(userId)}`
   );
 }
 
-export async function getAllPredictions(): Promise<DbPrediction[]> {
-  return sbGet<DbPrediction>("predictions?select=*");
+export async function getAllRankings(): Promise<DbRanking[]> {
+  return sbGet<DbRanking>("rankings?select=*");
 }
 
-export async function savePredictions(
+export async function saveRankings(
   userId: string,
-  entries: { matchId: number; pick: Outcome }[]
+  rows: { scope: string; team_id: string; pos: number }[]
 ): Promise<void> {
-  if (entries.length === 0) return;
-  const now = new Date().toISOString();
-  const rows = entries.map((e) => ({
-    user_id: userId,
-    match_id: e.matchId,
-    pick: e.pick,
-    updated_at: now,
-  }));
-  await sbInsert("predictions", rows, {
-    onConflict: "merge",
-    conflict: "user_id,match_id",
-  });
-}
-
-export async function getChampionPicks(): Promise<DbChampionPick[]> {
-  return sbGet<DbChampionPick>("champion_picks?select=*");
-}
-
-export async function setChampionPick(
-  userId: string,
-  teamId: string | null
-): Promise<void> {
+  await sbDelete("rankings", `user_id=eq.${encodeURIComponent(userId)}`);
+  if (rows.length === 0) return;
   await sbInsert(
-    "champion_picks",
-    { user_id: userId, team_id: teamId },
-    { onConflict: "merge", conflict: "user_id" }
+    "rankings",
+    rows.map((r) => ({ user_id: userId, ...r }))
   );
 }
 
-export async function setResult(
-  matchId: number,
-  result: Outcome | null
-): Promise<void> {
-  await sbPatch("matches", `id=eq.${matchId}`, { result });
+// --- bracket (knockout winner picks) ---
+
+export async function getBracketPicks(userId: string): Promise<DbBracketPick[]> {
+  return sbGet<DbBracketPick>(
+    `bracket_picks?select=*&user_id=eq.${encodeURIComponent(userId)}`
+  );
 }
+
+export async function getAllBracketPicks(): Promise<DbBracketPick[]> {
+  return sbGet<DbBracketPick>("bracket_picks?select=*");
+}
+
+export async function saveBracketPicks(
+  userId: string,
+  rows: { match_id: number; team_id: string }[]
+): Promise<void> {
+  await sbDelete("bracket_picks", `user_id=eq.${encodeURIComponent(userId)}`);
+  if (rows.length === 0) return;
+  await sbInsert(
+    "bracket_picks",
+    rows.map((r) => ({ user_id: userId, ...r }))
+  );
+}
+
+// --- seeding ---
 
 // Loads the verified teams + group fixtures. Safe to run repeatedly — existing
-// rows (and any entered results) are left untouched.
+// rows are left untouched.
 export async function seedTeamsAndFixtures(): Promise<{
   teams: number;
   matches: number;

@@ -1,13 +1,7 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/session";
-import {
-  getMatches,
-  getTeams,
-  getPredictionsForUser,
-  getChampionPicks,
-} from "@/lib/db";
-import { PredictionForm, type FormMatch } from "@/components/PredictionForm";
-import type { DbTeam } from "@/lib/types";
+import { getTeams, getRankings } from "@/lib/db";
+import { RankForm } from "@/components/RankForm";
 
 export const dynamic = "force-dynamic";
 
@@ -35,22 +29,20 @@ export default async function PredictPage() {
         <Link href="/" className="underline">
           home page
         </Link>{" "}
-        first, then come back to make your picks.
+        first, then come back to make your predictions.
       </Notice>
     );
   }
 
-  const [matches, teams, preds, champs] = await Promise.all([
-    getMatches(),
+  const [teams, rankings] = await Promise.all([
     getTeams(),
-    getPredictionsForUser(user.id),
-    getChampionPicks(),
+    getRankings(user.id),
   ]);
 
-  if (matches.length === 0) {
+  if (teams.length === 0) {
     return (
       <Notice>
-        No fixtures loaded yet. An admin needs to run the seed from the{" "}
+        No teams loaded yet. An admin needs to run the seed from the{" "}
         <Link href="/results" className="underline">
           admin page
         </Link>
@@ -59,47 +51,34 @@ export default async function PredictPage() {
     );
   }
 
-  const teamMap = new Map(teams.map((t) => [t.id, t]));
-  const team = (id: string | null): DbTeam =>
-    (id && teamMap.get(id)) || { id: id ?? "?", name: id ?? "TBD", grp: "", flag: "" };
-
-  const formMatches: FormMatch[] = matches.map((m) => {
-    const h = team(m.home_team);
-    const a = team(m.away_team);
-    return {
-      id: m.id,
-      group: m.grp ?? "",
-      home: { id: h.id, name: h.name, flag: h.flag ?? "" },
-      away: { id: a.id, name: a.name, flag: a.flag ?? "" },
-      locked: m.result !== null,
-    };
-  });
-
-  const initialPicks: Record<number, "H" | "D" | "A"> = {};
-  for (const p of preds) initialPicks[p.match_id] = p.pick;
-
-  const myChampion = champs.find((c) => c.user_id === user.id)?.team_id ?? "";
+  const letters = [...new Set(teams.map((t) => t.grp))].sort();
+  const groups = letters.map((letter) => ({
+    letter,
+    teams: teams
+      .filter((t) => t.grp === letter)
+      .map((t) => ({ id: t.id, name: t.name, flag: t.flag ?? "" })),
+  }));
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Your picks</h1>
-        <p className="text-neutral-500 text-sm">
-          Tap who you think wins each match (or a draw). Hit save when you&apos;re
-          done — edit any time before kickoff.
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Group predictions
+          </h1>
+          <p className="text-neutral-500 text-sm">
+            Tap the teams in the order you think each group finishes. The top 2
+            advance; order the 3rd-place teams for the last 8 spots.
+          </p>
+        </div>
+        <Link
+          href="/bracket"
+          className="flex-none px-4 py-2 rounded-lg bg-white border border-neutral-300 text-sm font-medium hover:border-neutral-400 transition-colors"
+        >
+          Bracket →
+        </Link>
       </div>
-      <PredictionForm
-        matches={formMatches}
-        teams={teams.map((t) => ({
-          id: t.id,
-          name: t.name,
-          flag: t.flag ?? "",
-          group: t.grp,
-        }))}
-        initialPicks={initialPicks}
-        initialChampion={myChampion}
-      />
+      <RankForm groups={groups} initialRankings={rankings} />
     </div>
   );
 }

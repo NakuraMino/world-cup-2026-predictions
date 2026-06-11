@@ -1,17 +1,20 @@
 import Link from "next/link";
-import { getAllUsers, getAllPredictions, getMatches } from "@/lib/db";
-import { isCorrect } from "@/lib/scoring";
-import type { Outcome } from "@/lib/types";
+import { getAllUsers, getAllRankings, getAllBracketPicks, getTeams } from "@/lib/db";
+import { KO_MATCHES, FINAL_MATCH_ID } from "@/lib/bracket";
 
 export const dynamic = "force-dynamic";
 
+const TOTAL_GROUPS = 12;
+const TOTAL_KO = KO_MATCHES.length;
+
 export default async function LeaderboardPage() {
-  let users, predictions, matches;
+  let users, rankings, brackets, teams;
   try {
-    [users, predictions, matches] = await Promise.all([
+    [users, rankings, brackets, teams] = await Promise.all([
       getAllUsers(),
-      getAllPredictions(),
-      getMatches(),
+      getAllRankings(),
+      getAllBracketPicks(),
+      getTeams(),
     ]);
   } catch {
     return (
@@ -26,36 +29,38 @@ export default async function LeaderboardPage() {
     );
   }
 
-  // Played matches and their winners.
-  const results = new Map<number, Outcome>();
-  for (const m of matches) {
-    if (m.result) results.set(m.id, m.result);
-  }
-  const playedCount = results.size;
+  const flagOf = new Map(teams.map((t) => [t.id, t.flag ?? ""]));
+  const nameOf = new Map(teams.map((t) => [t.id, t.name]));
 
   const rows = users
     .map((u) => {
-      let correct = 0;
-      let played = 0;
-      for (const p of predictions) {
-        if (p.user_id !== u.id) continue;
-        const actual = results.get(p.match_id);
-        if (!actual) continue;
-        played++;
-        if (isCorrect(p.pick, actual)) correct++;
-      }
-      return { user: u, correct, played };
+      const mine = rankings.filter((r) => r.user_id === u.id);
+      const groupsRanked = new Set(
+        ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"].filter(
+          (g) => mine.filter((r) => r.scope === g).length === 4
+        )
+      ).size;
+      const koPicks = brackets.filter((b) => b.user_id === u.id).length;
+      const champion =
+        brackets.find(
+          (b) => b.user_id === u.id && b.match_id === FINAL_MATCH_ID
+        )?.team_id ?? null;
+      const done = groupsRanked === TOTAL_GROUPS && koPicks === TOTAL_KO;
+      return { user: u, groupsRanked, koPicks, champion, done };
     })
-    .sort((a, b) => b.correct - a.correct || b.played - a.played);
+    .sort(
+      (a, b) =>
+        b.groupsRanked + b.koPicks - (a.groupsRanked + a.koPicks) ||
+        a.user.username.localeCompare(b.user.username)
+    );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Leaderboard</h1>
         <p className="text-neutral-500 text-sm">
-          {playedCount === 0
-            ? "No matches have a result yet — standings appear once games are played."
-            : `${playedCount} match${playedCount === 1 ? "" : "es"} played so far.`}
+          Scoring starts once games are played. For now — who&apos;s locked in
+          their predictions.
         </p>
       </div>
 
@@ -66,25 +71,33 @@ export default async function LeaderboardPage() {
           <table className="w-full text-sm">
             <thead className="text-neutral-400 border-b border-neutral-100">
               <tr>
-                <th className="text-left font-medium px-4 py-2.5 w-10">#</th>
                 <th className="text-left font-medium px-4 py-2.5">Player</th>
-                <th className="text-right font-medium px-4 py-2.5">Played</th>
-                <th className="text-right font-medium px-4 py-2.5">Correct</th>
+                <th className="text-right font-medium px-4 py-2.5">Groups</th>
+                <th className="text-right font-medium px-4 py-2.5">Bracket</th>
+                <th className="text-left font-medium px-4 py-2.5 pl-6">Champion</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {rows.map((r, i) => (
-                <tr key={r.user.id} className={i === 0 && r.correct > 0 ? "bg-neutral-50" : ""}>
-                  <td className="px-4 py-3 text-neutral-400">{i + 1}</td>
+              {rows.map((r) => (
+                <tr key={r.user.id}>
                   <td className="px-4 py-3 font-medium">
-                    {i === 0 && r.correct > 0 ? "🥇 " : ""}
+                    {r.done ? "✅ " : ""}
                     {r.user.username}
                   </td>
-                  <td className="px-4 py-3 text-right text-neutral-400">
-                    {r.played}
+                  <td className="px-4 py-3 text-right tabular-nums text-neutral-500">
+                    {r.groupsRanked}/{TOTAL_GROUPS}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                    {r.correct}
+                  <td className="px-4 py-3 text-right tabular-nums text-neutral-500">
+                    {r.koPicks}/{TOTAL_KO}
+                  </td>
+                  <td className="px-4 py-3 pl-6">
+                    {r.champion ? (
+                      <>
+                        {flagOf.get(r.champion)} {nameOf.get(r.champion)}
+                      </>
+                    ) : (
+                      <span className="text-neutral-300">—</span>
+                    )}
                   </td>
                 </tr>
               ))}

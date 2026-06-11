@@ -5,7 +5,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as db from "@/lib/db";
 import { getCurrentUser, isAdmin, COOKIES } from "@/lib/session";
-import type { Outcome } from "@/lib/types";
 
 const YEAR = 60 * 60 * 24 * 365;
 
@@ -31,22 +30,30 @@ export async function logoutAction() {
 
 function refreshShared() {
   revalidatePath("/predict");
+  revalidatePath("/bracket");
   revalidatePath("/picks");
   revalidatePath("/leaderboard");
 }
 
-export async function savePredictionsAction(
-  entries: { matchId: number; pick: Outcome }[],
-  championTeam: string | null
+export async function saveRankingsAction(
+  rows: { scope: string; team_id: string; pos: number }[]
 ) {
   const user = await getCurrentUser();
   if (!user) throw new Error("Join with a username first.");
-  await db.savePredictions(user.id, entries);
-  await db.setChampionPick(user.id, championTeam);
+  await db.saveRankings(user.id, rows);
   refreshShared();
 }
 
-// --- admin (result entry) ---
+export async function saveBracketAction(
+  rows: { match_id: number; team_id: string }[]
+) {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Join with a username first.");
+  await db.saveBracketPicks(user.id, rows);
+  refreshShared();
+}
+
+// --- admin ---
 
 export async function adminLoginAction(formData: FormData) {
   const code = String(formData.get("code") ?? "");
@@ -61,16 +68,6 @@ export async function adminLoginAction(formData: FormData) {
     });
   }
   redirect("/results");
-}
-
-export async function saveResultAction(
-  matchId: number,
-  result: Outcome | null
-) {
-  if (!(await isAdmin())) throw new Error("Admin only.");
-  await db.setResult(matchId, result);
-  revalidatePath("/results");
-  refreshShared();
 }
 
 export async function seedAction() {

@@ -1,15 +1,8 @@
-// Dead-simple scoring: pick the winner of each match, get a point if you're
-// right. That's it.
-import type { Outcome } from "./types";
-
-export const POINTS_PER_CORRECT = 1;
-
-export function isCorrect(pick: Outcome, result: Outcome): boolean {
-  return pick === result;
-}
+// Scoring runs once real results come in (group standings, then knockout
+// outcomes). Until then the app is about making and sharing predictions.
 
 export const RULES_TEXT = [
-  "Pick the winner (or a draw) for every match.",
-  "1 point for each correct pick.",
-  "Pick your champion, too — for bragging rights.",
+  "Rank each group's finishing order (1st → 4th).",
+  "Order the 3rd-place teams — the top 8 reach the Round of 32.",
+  "Build your bracket: pick winners all the way to your champion.",
 ];
