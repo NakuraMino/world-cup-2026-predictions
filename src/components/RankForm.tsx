@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { saveRankingsAction } from "@/app/actions";
 import type { DbRanking } from "@/lib/types";
 import {
@@ -33,6 +34,7 @@ export function RankForm({
   initialRankings: DbRanking[];
   locked?: boolean;
 }) {
+  const router = useRouter();
   const teamInfo = useMemo(() => {
     const m = new Map<string, Team>();
     for (const g of groups) for (const t of g.teams) m.set(t.id, t);
@@ -123,6 +125,8 @@ export function RankForm({
     try {
       await saveRankingsAction(rows);
       setStatus("saved");
+      // Finished all the groups → take them straight to their bracket.
+      if (rankedGroups === 12) router.push("/bracket");
     } catch {
       setStatus("error");
     }
@@ -268,7 +272,11 @@ export function RankForm({
               disabled={status === "saving"}
               className="px-5 py-2 rounded-lg bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-700 disabled:opacity-50 transition-colors"
             >
-              {status === "saving" ? "Saving…" : "Save rankings"}
+              {status === "saving"
+                ? "Saving…"
+                : rankedGroups === 12
+                  ? "Save & build bracket →"
+                  : "Save rankings"}
             </button>
           </div>
         </div>
