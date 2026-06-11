@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# World Cup 2026 Prediction Pool ⚽
 
-## Getting Started
+A free, self-hosted website where you and your friends predict every 2026 World
+Cup match, pick a champion, and compete on a live leaderboard. No passwords —
+everyone just picks a username.
 
-First, run the development server:
+Built with **Next.js 16**, **Supabase** (free Postgres), and deployed on
+**Vercel** (free). Total cost: $0.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## How it works
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Join** with a username (remembered on your device via a cookie).
+- **Predict** a score for each of the 72 group-stage matches and pick your
+  champion.
+- **Everyone** page compares all players' picks side by side.
+- **Leaderboard** scores predictions automatically as results come in.
+- **Admin** (`/results`, protected by a code) enters the real scores.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Scoring
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Outcome | Points |
+| --- | --- |
+| Exact score | 5 |
+| Right winner + right goal margin | 3 |
+| Right winner / draw only | 2 |
+| Correct champion (bonus) | 10 |
 
-## Learn More
+Edit the values in [`src/lib/scoring.ts`](src/lib/scoring.ts) to change them.
 
-To learn more about Next.js, take a look at the following resources:
+## Local setup
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. **Install dependencies** (Node 18+):
+   ```bash
+   npm install
+   ```
+2. **Create a Supabase project** at https://supabase.com (free).
+3. **Create the tables**: in the Supabase dashboard → SQL Editor → New query,
+   paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and Run.
+4. **Add credentials**: copy `.env.local.example` to `.env.local` and fill in
+   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API) and a
+   secret `ADMIN_CODE`.
+5. **Run it**:
+   ```bash
+   npm run dev
+   ```
+6. Open http://localhost:3000, go to `/results`, enter your `ADMIN_CODE`, and
+   click **Load teams & fixtures** to seed the 48 teams and 72 matches.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploy to Vercel (free)
 
-## Deploy on Vercel
+1. Push this repo to GitHub.
+2. Import it at https://vercel.com → New Project.
+3. Add the same three environment variables (`SUPABASE_URL`,
+   `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_CODE`) in the Vercel project settings.
+4. Deploy. Share the `your-app.vercel.app` URL with friends.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Updating fixture data
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Teams and the group-stage schedule live in
+[`src/data/fixtures.ts`](src/data/fixtures.ts). Edit there if anything needs
+correcting, then re-seed from `/results`. (Re-seeding never overwrites results
+you've already entered.)
