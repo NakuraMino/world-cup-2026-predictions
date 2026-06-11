@@ -1,6 +1,6 @@
-// Server-only data access. Everything here uses the Supabase service-role
-// client, so never import this file from a client component.
-import { getSupabaseAdmin } from "./supabase";
+// Server-only data access over Supabase's REST API. Never import from a
+// client component.
+import { sbGet, sbInsert, sbPatch } from "./supabase";
 import { TEAMS, GROUP_FIXTURES } from "@/data/fixtures";
 import type {
   DbTeam,
@@ -11,69 +11,49 @@ import type {
 } from "./types";
 
 export async function getTeams(): Promise<DbTeam[]> {
-  const sb = getSupabaseAdmin();
-  const { data, error } = await sb
-    .from("teams")
-    .select("*")
-    .order("grp")
-    .order("name");
-  if (error) throw error;
-  return (data ?? []) as DbTeam[];
+  return sbGet<DbTeam>("teams?select=*&order=grp.asc,name.asc");
 }
 
 export async function getMatches(): Promise<DbMatch[]> {
-  const sb = getSupabaseAdmin();
-  const { data, error } = await sb.from("matches").select("*").order("id");
-  if (error) throw error;
-  return (data ?? []) as DbMatch[];
+  return sbGet<DbMatch>("matches?select=*&order=id.asc");
 }
 
 export async function getOrCreateUser(username: string): Promise<DbUser> {
-  const sb = getSupabaseAdmin();
   const clean = username.trim();
-  const { data: existing } = await sb
-    .from("users")
-    .select("*")
-    .ilike("username", clean)
-    .maybeSingle();
-  if (existing) return existing as DbUser;
+  const existing = await sbGet<DbUser>(
+    `users?select=*&username=ilike.${encodeURIComponent(clean)}&limit=1`
+  );
+  if (existing.length > 0) return existing[0];
 
-  const { data, error } = await sb
-    .from("users")
-    .insert({ username: clean })
-    .select()
-    .single();
-  if (error) throw error;
-  return data as DbUser;
+  const created = await sbInsert<DbUser>(
+    "users",
+    { username: clean },
+    { returning: true }
+  );
+  return created[0];
 }
 
 export async function getUserById(id: string): Promise<DbUser | null> {
-  const sb = getSupabaseAdmin();
-  const { data } = await sb.from("users").select("*").eq("id", id).maybeSingle();
-  return (data as DbUser) ?? null;
+  const rows = await sbGet<DbUser>(
+    `users?select=*&id=eq.${encodeURIComponent(id)}&limit=1`
+  );
+  return rows[0] ?? null;
 }
 
 export async function getAllUsers(): Promise<DbUser[]> {
-  const sb = getSupabaseAdmin();
-  const { data } = await sb.from("users").select("*").order("username");
-  return (data ?? []) as DbUser[];
+  return sbGet<DbUser>("users?select=*&order=username.asc");
 }
 
 export async function getPredictionsForUser(
   userId: string
 ): Promise<DbPrediction[]> {
-  const sb = getSupabaseAdmin();
-  const { data } = await sb
-    .from("predictions")
-    .select("*")
-    .eq("user_id", userId);
-  return (data ?? []) as DbPrediction[];
+  return sbGet<DbPrediction>(
+    `predictions?select=*&user_id=eq.${encodeURIComponent(userId)}`
+  );
 }
 
 export async function getAllPredictions(): Promise<DbPrediction[]> {
-  const sb = getSupabaseAdmin();
-  const { data } = await sb.from("predictions").select("*");
-  return (data ?? []) as DbPrediction[];
+  return sbGet<DbPrediction>("predictions?select=*");
 }
 
 export async function savePredictions(
@@ -81,7 +61,6 @@ export async function savePredictions(
   entries: { matchId: number; home: number; away: number }[]
 ): Promise<void> {
   if (entries.length === 0) return;
-  const sb = getSupabaseAdmin();
   const now = new Date().toISOString();
   const rows = entries.map((e) => ({
     user_id: userId,
@@ -90,27 +69,25 @@ export async function savePredictions(
     away_score: e.away,
     updated_at: now,
   }));
-  const { error } = await sb
-    .from("predictions")
-    .upsert(rows, { onConflict: "user_id,match_id" });
-  if (error) throw error;
+  await sbInsert("predictions", rows, {
+    onConflict: "merge",
+    conflict: "user_id,match_id",
+  });
 }
 
 export async function getChampionPicks(): Promise<DbChampionPick[]> {
-  const sb = getSupabaseAdmin();
-  const { data } = await sb.from("champion_picks").select("*");
-  return (data ?? []) as DbChampionPick[];
+  return sbGet<DbChampionPick>("champion_picks?select=*");
 }
 
 export async function setChampionPick(
   userId: string,
   teamId: string | null
 ): Promise<void> {
-  const sb = getSupabaseAdmin();
-  const { error } = await sb
-    .from("champion_picks")
-    .upsert({ user_id: userId, team_id: teamId }, { onConflict: "user_id" });
-  if (error) throw error;
+  await sbInsert(
+    "champion_picks",
+    { user_id: userId, team_id: teamId },
+    { onConflict: "merge", conflict: "user_id" }
+  );
 }
 
 export async function setResult(
@@ -118,33 +95,25 @@ export async function setResult(
   home: number | null,
   away: number | null
 ): Promise<void> {
-  const sb = getSupabaseAdmin();
-  const { error } = await sb
-    .from("matches")
-    .update({ home_score: home, away_score: away })
-    .eq("id", matchId);
-  if (error) throw error;
+  await sbPatch("matches", `id=eq.${matchId}`, {
+    home_score: home,
+    away_score: away,
+  });
 }
 
-// Loads the verified teams + group fixtures into the database. Safe to run
-// more than once — existing rows (and any results already entered) are left
-// untouched.
+// Loads the verified teams + group fixtures. Safe to run repeatedly — existing
+// rows (and any entered results) are left untouched.
 export async function seedTeamsAndFixtures(): Promise<{
   teams: number;
   matches: number;
 }> {
-  const sb = getSupabaseAdmin();
-
   const teamRows = TEAMS.map((t) => ({
     id: t.id,
     name: t.name,
     grp: t.group,
     flag: t.flag,
   }));
-  const { error: teamErr } = await sb
-    .from("teams")
-    .upsert(teamRows, { onConflict: "id", ignoreDuplicates: true });
-  if (teamErr) throw teamErr;
+  await sbInsert("teams", teamRows, { onConflict: "ignore", conflict: "id" });
 
   const matchRows = GROUP_FIXTURES.map((f) => ({
     id: f.id,
@@ -154,10 +123,7 @@ export async function seedTeamsAndFixtures(): Promise<{
     home_team: f.home,
     away_team: f.away,
   }));
-  const { error: matchErr } = await sb
-    .from("matches")
-    .upsert(matchRows, { onConflict: "id", ignoreDuplicates: true });
-  if (matchErr) throw matchErr;
+  await sbInsert("matches", matchRows, { onConflict: "ignore", conflict: "id" });
 
   return { teams: teamRows.length, matches: matchRows.length };
 }
