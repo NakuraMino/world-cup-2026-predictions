@@ -18,16 +18,21 @@ export async function getMatches(): Promise<DbMatch[]> {
   return sbGet<DbMatch>("matches?select=*&order=id.asc");
 }
 
-export async function getOrCreateUser(username: string): Promise<DbUser> {
+// Case-insensitive lookup; null if the name isn't taken yet.
+export async function getUserByUsername(
+  username: string
+): Promise<DbUser | null> {
   const clean = username.trim();
-  const existing = await sbGet<DbUser>(
+  const rows = await sbGet<DbUser>(
     `users?select=*&username=ilike.${encodeURIComponent(clean)}&limit=1`
   );
-  if (existing.length > 0) return existing[0];
+  return rows[0] ?? null;
+}
 
+export async function createUser(username: string): Promise<DbUser> {
   const created = await sbInsert<DbUser>(
     "users",
-    { username: clean },
+    { username: username.trim() },
     { returning: true }
   );
   return created[0];

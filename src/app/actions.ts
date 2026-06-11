@@ -8,17 +8,37 @@ import { getCurrentUser, isAdmin, COOKIES } from "@/lib/session";
 
 const YEAR = 60 * 60 * 24 * 365;
 
-export async function joinAction(formData: FormData) {
-  const username = String(formData.get("username") ?? "").trim();
-  if (!username) return;
-  const user = await db.getOrCreateUser(username);
+async function signIn(userId: string) {
   const store = await cookies();
-  store.set(COOKIES.user, user.id, {
+  store.set(COOKIES.user, userId, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
     maxAge: YEAR,
   });
+}
+
+export async function joinAction(formData: FormData) {
+  const username = String(formData.get("username") ?? "").trim();
+  if (!username) return;
+  // If the name is taken, don't silently log in as them — ask the person to
+  // confirm it's really them (prevents two different people sharing a name).
+  const existing = await db.getUserByUsername(username);
+  if (existing) {
+    redirect(`/?taken=${encodeURIComponent(username)}`);
+  }
+  const user = await db.createUser(username);
+  await signIn(user.id);
+  redirect("/predict");
+}
+
+// "Yes, that's me" — claim an existing name and edit its predictions.
+export async function confirmJoinAction(formData: FormData) {
+  const username = String(formData.get("username") ?? "").trim();
+  if (!username) return;
+  const existing = await db.getUserByUsername(username);
+  const user = existing ?? (await db.createUser(username));
+  await signIn(user.id);
   redirect("/predict");
 }
 
